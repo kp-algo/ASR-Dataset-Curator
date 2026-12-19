@@ -1,0 +1,68 @@
+# Every threshold, model name, path and rate limit. Unknown keys are rejected.
+pipeline_version: "0.1.0"
+seed: 42
+
+paths:
+  zip: data/sample.zip
+  raw: data/raw
+  interim: data/interim
+  cache: data/cache
+  dataset: dataset
+
+models:
+  sarvam: "saaras:v4"
+  gnani: "prisma-v3.0"
+  whisper: "whisper-large-v3"
+  gemini: "gemini-helium"
+
+# Request and audio limits. Set these to match your own accounts.
+limits:
+  sarvam: {rpm: 30}
+  gnani: {rps: 1}
+  groq: {rpm: 10, rpd: 100, audio_s_per_hour: 1800, audio_s_per_day: 7200, min_billed_s: 10}
+  gemini: {rpm: 5, rpd: 100}
+
+sarvam:
+  max_minutes: 150            # most audio to send; null = no cap
+  job_timeout_s: 3600
+  files_per_job: 20
+
+audio:
+  sample_rate: 16000
+  frame_ms: 20
+  speech_above_floor_db: 6
+  speech_min_dbfs: -50
+  clip_level: 0.999
+  stereo_max_correlation: 0.5 # channels below this correlation count as separate speakers
+
+segment:
+  overlap_trim_s: 0.3
+  merge_gap_s: 0.5
+  max_clip_s: 20
+  min_clip_s: 1.0
+  pad_s: 0.2
+  heavy_overlap_ratio: 0.2
+
+signals:
+  snr_reject_db: 5
+  snr_soft_db: 10
+  clipping_soft: 0.01
+  speech_ratio_min: 0.1
+  coverage_min: 0.6
+  mad_k: 3
+  mad_min_clips: 10
+  mad_floor_ratio: 0.1        # MAD is at least this share of the median
+  code_mix_ratio: 0.2
+  repeat_ngram: 3
+  repeat_count: 3
+  compression_ratio_max: 2.4
+
+decide:
+  cer_accept: 0.10
+  cer_reject: 0.40
+  low_conf: 0.5
+  no_speech_max: 0.8
+  judge_conf: 0.8
+  corrected_cer: 0.15
+  audit_fraction: 0.05
+  max_soft_flags_for_vote: 1
