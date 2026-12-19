@@ -68,6 +68,7 @@ class SignalsCfg(Strict):
     mad_min_clips: int
     mad_floor_ratio: float
     code_mix_ratio: float
+    script_min_share: float
     repeat_ngram: int
     repeat_count: int
     compression_ratio_max: float

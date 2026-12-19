@@ -56,7 +56,8 @@ def probe(path: Path) -> dict | None:
 def convert(src: Path, dst: Path, sr: int, args: list[str]) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", *args,
-           "-ar", str(sr), "-c:a", "pcm_s16le", str(dst)]
+           "-ar", str(sr), "-c:a", "pcm_s16le",
+           "-fflags", "+bitexact", "-flags:a", "+bitexact", str(dst)]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
 
 

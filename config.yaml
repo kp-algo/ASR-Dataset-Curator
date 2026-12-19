@@ -53,6 +53,7 @@ signals:
   mad_min_clips: 10
   mad_floor_ratio: 0.1        # MAD is at least this share of the median
   code_mix_ratio: 0.2
+  script_min_share: 0.2       # share of words in the language's own script
   repeat_ngram: 3
   repeat_count: 3
   compression_ratio_max: 2.4

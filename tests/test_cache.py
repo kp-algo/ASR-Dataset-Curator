@@ -90,3 +90,18 @@ def test_invalid_response_retried_not_cached(tmp_path):
 
     assert api.call("s", "m", {}, lambda: seq.pop(0), validate=check) == {"good": 1}
     assert len(list(tmp_path.rglob("*.json"))) == 1
+
+
+def test_missing_field_is_malformed_not_a_crash(tmp_path):
+    with pytest.raises(ApiFailure):
+        make(tmp_path).call("s", "m", {}, lambda: {}, validate=lambda r: r["transcript"])
+
+
+def test_invalid_key_reported_as_400_stops_the_run(tmp_path):
+    def fn():
+        e = HttpError(400)
+        e.args = ("API key not valid. Please pass a valid API key.",)
+        raise e
+
+    with pytest.raises(AuthError):
+        make(tmp_path).call("s", "m", {}, fn)

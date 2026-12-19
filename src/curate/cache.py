@@ -99,11 +99,12 @@ class Api:
         if hit is not None:
             self.stats["cache_hits"] += 1
             return hit
-        response = self._with_retry(fn, audio_s, validate)
+        response = self.run(fn, audio_s, validate)
         self.put(input_sha, model, params, response)
         return response
 
-    def _with_retry(self, fn, audio_s, validate) -> dict:
+    def run(self, fn, audio_s: float = 0, validate=None):
+        """Call `fn` with rate limiting and retries, without caching."""
         if self.exhausted:
             raise QuotaExhausted(self.exhausted)
         status, message = None, ""
@@ -118,20 +119,24 @@ class Api:
             try:
                 response = fn()
                 if validate:
-                    validate(response)
+                    try:
+                        validate(response)
+                    except (KeyError, TypeError, AttributeError) as e:
+                        raise ValueError(f"unexpected shape: {e!r}") from e
                 return response
             except ValueError as e:  # includes pydantic and JSON errors
                 status, message = None, f"malformed response: {str(e)[:300]}"
             except Exception as e:
                 status, message = _status(e), _detail(e)
-                if status is None and not isinstance(e, (httpx.TransportError, TimeoutError)):
+                if status is None and not isinstance(e, (httpx.TransportError, TimeoutError, RuntimeError)):
                     raise
-                if status in (401, 403):
+                if status in (401, 403) or (status == 400 and "api key" in message.lower()):
                     raise AuthError(f"{self.service}: {status} {message}") from e
                 if status == 402:
                     self._exhaust(f"credit exhausted: {message}")
                 if status is not None and status not in (408, 429) and status < 500:
                     self.stats["errors"] += 1
+                    log.error("%s rejected the request: %s %s", self.service, status, message)
                     raise ApiFailure(f"{self.service}: {status} {message}", status) from e
                 wait = _retry_after(e)
                 if status == 429 and wait > MAX_BACKOFF_S * 2:
