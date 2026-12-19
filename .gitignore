@@ -1,0 +1,8 @@
+.env
+data/
+dataset/
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+labels.csv
