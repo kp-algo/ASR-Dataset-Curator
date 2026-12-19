@@ -22,7 +22,7 @@ def words(*spans):
 
 def signals(cer=0.05, soft=(), hard=(), conf=None, lid=True):
     return Signals(
-        clip_id="f_spk0_0", cer_agreement=cer, jaccard=None, lid_agree=lid, script_ok=True, whisper_conf=conf,
+        clip_id="f_spk0_0", cer_agreement=cer, lid_agree=lid, script_ok=True, whisper_conf=conf,
         repetition=False, chars_per_sec=5, coverage=None, text_on_silence=False, snr_db=30, clipping_ratio=0,
         speech_ratio=0.8, soft_flags=list(soft), hard_flags=list(hard))
 

@@ -59,6 +59,8 @@ def apply_verdict(
             problems.append("judge_low_confidence")
         if "multiple_speakers" in v.issues:
             problems.append("multiple_speakers")
+        if "overlap" in s.soft_flags and v.model in cfg.decide.overlap_blind_judges:
+            problems.append("overlap_not_checked")
         if not normalize(text):
             problems.append("judge_empty_transcript")
         elif v.verdict == "corrected" and not any(
@@ -72,6 +74,7 @@ def apply_verdict(
         transcript=text if accepted else "", transcript_source="judge" if accepted else None,
         reject_reasons=["judge_unusable"] if v.verdict == "unusable" else problems,
         judge_verdict=v.verdict, judge_confidence=v.confidence, transcript_judge=v.transcript,
+        judge_review_required=True, judge_result=v,
     )
 
 
@@ -84,7 +87,12 @@ def decide(clip: Clip, b: Transcript | None, s: Signals, get_c: GetC, get_judge:
 
     where = band(s, cfg)
     if where == "reject":
-        return result(s, status="rejected", reject_reasons=s.hard_flags)
+        # Flags listed in the config may hide usable speech, so a person should check those clips.
+        allowed = set(cfg.decide.human_check_flags)
+        if s.cer_agreement is not None and s.cer_agreement <= cfg.decide.cer_accept:
+            allowed |= set(cfg.decide.human_check_flags_if_agree)
+        recoverable = set(s.hard_flags) <= allowed
+        return result(s, status="needs_review" if recoverable else "rejected", reject_reasons=s.hard_flags)
     if where == "accept":
         return result(s, status="accepted", transcript=clip.text_a, transcript_source="agreement")
 
@@ -107,13 +115,14 @@ def decide(clip: Clip, b: Transcript | None, s: Signals, get_c: GetC, get_judge:
         s.cer_agreement is not None and s.cer_agreement > cfg.decide.cer_reject
         and s.whisper_conf is not None and s.whisper_conf < cfg.decide.low_conf
     ):
-        return result(s, c, status="rejected", reject_reasons=["low_agreement_low_confidence"])
+        return result(s, c, status="needs_review", reject_reasons=["low_agreement_low_confidence"])
 
     candidates = {"A": clip.text_a} | ({"B": b.text} if b else {}) | ({"C": c.text} if c else {})
     try:
         v = get_judge(candidates, sorted({x for x in labels if x}))
     except (QuotaExhausted, ApiFailure):
-        return result(s, c, status="needs_review", reject_reasons=["judge_unavailable"])
+        return result(s, c, status="needs_review", reject_reasons=["judge_unavailable"],
+                      judge_review_required=True)
     d = apply_verdict(v, candidates, majority_language(labels), s, cfg)
     return d.model_copy(update={"whisper": c})
 
@@ -130,6 +139,7 @@ def apply_audit(d: Decision, v: JudgeResult, candidates: dict[str, str], cfg: Co
     update: dict = {
         "audited": True, "audit_agrees": agrees, "judge_verdict": v.verdict,
         "judge_confidence": v.confidence, "transcript_judge": v.transcript,
+        "judge_result": v,
     }
     if not agrees:
         update |= {"status": "needs_review", "reject_reasons": ["audit_disagreement"],

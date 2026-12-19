@@ -46,13 +46,14 @@ class Clients:
 def make_clients(cfg: Config) -> Clients:
     http = httpx.Client()
 
-    def build(cls, service: str, env: str):
-        limiter = RateLimiter(cfg.limits[service], cfg.paths.cache / service / "quota.state")
+    def build(cls, service: str, env: str, state: str = "quota.state"):
+        limiter = RateLimiter(cfg.limits[service], cfg.paths.cache / service / state)
         return cls(Api(service, cfg.paths.cache, limiter), cfg, os.environ.get(env, ""), http)
 
     return Clients(
         sarvam=build(SarvamClient, "sarvam", "SARVAM_API_KEY"), gnani=build(GnaniClient, "gnani", "GNANI_API_KEY"),
-        whisper=build(WhisperClient, "groq", "GROQ_API_KEY"), judge=build(JudgeClient, "gemini", "GEMINI_API_KEY"),
+        whisper=build(WhisperClient, "groq", "GROQ_API_KEY"),
+        judge=build(JudgeClient, "gemini", "GEMINI_API_KEY", f"quota-{cfg.models.gemini}.state"),  # limits are per model
     )
 
 

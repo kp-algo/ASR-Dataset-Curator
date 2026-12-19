@@ -22,16 +22,27 @@ def _clean(turns: list[Turn], duration: float) -> list[Turn]:
     return sorted(out, key=lambda t: (t.start, t.end))
 
 
-def _trim_small_overlaps(turns: list[Turn], limit: float) -> list[Turn]:
-    """Remove short overlaps at turn edges. A turn nested inside another is left for the overlap flag."""
-    out = [t.model_copy() for t in turns]
+def _trim_small_overlaps(turns: list[Turn], limit: float) -> tuple[list[Turn], list[Turn]]:
+    """Cut short overlaps at turn edges, removing the overlapped words along with their audio.
+
+    Returns the turns and the cut regions, which padding must not add back. Without word timings
+    the text cannot be trimmed to match, so the overlap stays and the clip is flagged.
+    """
+    out, cuts = [t.model_copy() for t in turns], []
     for i, a in enumerate(out):
         for b in out[i + 1 :]:
             if b.start >= a.end:
                 break
-            if b.speaker != a.speaker and b.end > a.end and a.end - b.start < limit:
-                a.end, b.start = b.start, a.end
-    return [t for t in out if t.end > t.start]
+            if b.speaker == a.speaker or b.end <= a.end or a.end - b.start >= limit:
+                continue
+            before = [w for w in a.words if w.end <= b.start + EPS]
+            after = [w for w in b.words if w.start >= a.end - EPS]
+            if not before or not after:
+                continue
+            a.words, a.end, a.text = before, before[-1].end, " ".join(w.text for w in before)
+            b.words, b.start, b.text = after, after[0].start, " ".join(w.text for w in after)
+            cuts.append(Turn(speaker="", start=a.end, end=b.start, text=""))
+    return sorted(out, key=lambda t: (t.start, t.end)), cuts
 
 
 def _merge(turns: list[Turn], cfg: SegmentCfg) -> list[Turn]:
@@ -125,7 +136,7 @@ def segment_turns(
 ) -> tuple[list[Clip], list[Clip]]:
     """Return (kept, dropped). `energy` is the per-frame level of the whole file."""
     c, frame_s = cfg.segment, cfg.audio.frame_ms / 1000
-    trimmed = _trim_small_overlaps(_clean(turns, duration), c.overlap_trim_s)
+    trimmed, cuts = _trim_small_overlaps(_clean(turns, duration), c.overlap_trim_s)
     pieces: list[tuple[Turn, bool]] = []
     for t in _merge(trimmed, c):
         if t.end - t.start <= c.max_clip_s:
@@ -144,7 +155,7 @@ def segment_turns(
         used.add(clip_id)
         others = [t for t in trimmed if t.speaker != p.speaker]
         overlap = _overlap(p, others)
-        start, end = _pad(p, others + [q for q, _ in pieces if q is not p], duration, c.pad_s)
+        start, end = _pad(p, others + cuts + [q for q, _ in pieces if q is not p], duration, c.pad_s)
         clip = Clip(
             clip_id=clip_id, file_id=file_id, speaker_id=speaker, start=start, end=end,
             core_start=p.start, core_end=p.end, text_a=p.text, words=p.words,

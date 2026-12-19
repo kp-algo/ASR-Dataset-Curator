@@ -99,3 +99,11 @@ def test_malformed_output_is_not_cached(tmp_path, make):
     bad = {"transcript": "x", "diarized_transcript": {"entries": [{"oops": 1}]}}
     assert make(FakeSdk(output=bad)).transcribe_files([source(1)]) == {}
     assert set(make(FakeSdk()).transcribe_files([source(1)])) == {"f1"}
+
+
+def test_crash_while_saving_results_keeps_the_job(tmp_path, make, monkeypatch):
+    client = make(FakeSdk())
+    monkeypatch.setattr(client.api, "put", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        client.transcribe_files([source(1)])
+    assert len(pending(tmp_path)) == 1

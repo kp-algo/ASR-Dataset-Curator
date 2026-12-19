@@ -131,3 +131,18 @@ def test_minutes_cap_is_reported(project):
     run_pipeline(capped, clients())
     assert len({r["source_file"] for r in manifest(project)}) == 1
     assert "Recordings not processed" in (project.paths.dataset / "report.md").read_text()
+
+
+def test_judge_columns_in_every_output(project):
+    run_pipeline(project, clients())
+    rows = manifest(project)
+    judged = [r for r in rows if r["judge_review_required"]]
+    assert judged and all(r["judge_result"]["verdict"] in "AB" for r in judged)
+    assert set(judged[0]["judge_result"]) == {"model", "verdict", "transcript", "language", "confidence", "issues"}
+    assert "Clips that needed the judge" in (project.paths.dataset / "report.md").read_text()
+    train = [json.loads(x) for x in open(project.paths.dataset / "train.jsonl", encoding="utf-8")]
+    assert all({"judge_review_required", "judge_result"} <= set(t) for t in train)
+    run_pipeline(project, clients(judge_error=QuotaExhausted("daily")))
+    with open(project.paths.dataset / "review_queue.csv", encoding="utf-8-sig", newline="") as f:
+        waiting = next(csv.DictReader(f))
+    assert waiting["judge_review_required"] == "True" and waiting["judge_result"] == ""

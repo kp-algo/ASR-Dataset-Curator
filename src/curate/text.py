@@ -101,11 +101,6 @@ def cer(a: str, b: str) -> float | None:
     return float(jiwer.cer(a, b))
 
 
-def jaccard(a: str, b: str) -> float | None:
-    x, y = set(normalize(a).split()), set(normalize(b).split())
-    return len(x & y) / len(x | y) if x | y else None
-
-
 def lang_base(lang: str | None) -> str | None:
     """'hi-IN', 'Hindi' and 'hi' all become 'hi'. Unknown becomes None."""
     if not lang:

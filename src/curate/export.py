@@ -16,7 +16,8 @@ from .text import lang_base, other_script_ratio
 
 log = logging.getLogger(__name__)
 REVIEW_FIELDS = ["clip_id", "audio_path", "language", "duration", "reasons", "quality_flags", "cer_agreement",
-                 "transcript_sarvam", "transcript_gnani", "transcript_whisper", "transcript_judge", "judge_verdict"]
+                 "transcript_sarvam", "transcript_gnani", "transcript_whisper", "transcript_judge", "judge_verdict",
+                 "judge_review_required", "judge_result"]
 
 
 def quality_score(s: Signals, cfg: Config) -> float:
@@ -59,6 +60,7 @@ def build_row(
         quality_score=quality_score(s, cfg) if s else 0, status=status,
         reject_reasons=d.reject_reasons if d else ["too_short"],
         judge_verdict=d.judge_verdict if d else None, judge_confidence=d.judge_confidence if d else None,
+        judge_review_required=d.judge_review_required if d else False, judge_result=d.judge_result if d else None,
         needs_review=status == "needs_review", pipeline_version=cfg.pipeline_version,
         models=cfg.models.model_dump(), processed_at=now,
     )
@@ -93,6 +95,12 @@ def render_report(
                   "These have no Sarvam transcript because of the minutes cap or an API failure. "
                   "The dataset is a subset without them.",
                   _table(["Recording", "Minutes"], [[s.file_id, f"{s.duration / 60:.1f}"] for s in missing])]
+    judges = Counter((r.judge_result.model, r.status) for r in rows if r.judge_result and r.judge_review_required)
+    waiting = sum(r.judge_review_required and not r.judge_result for r in rows)
+    parts += ["## Clips that needed the judge",
+              _table(["Judge model", "Accepted", "Needs review", "Rejected"],
+                     [[m, *(judges[m, s] for s in by_status)] for m in sorted({m for m, _ in judges})]
+                     + [["Not checked yet", 0, waiting, 0]])]
     sources_used = Counter(r.transcript_source for r in by_status["accepted"])
     parts += ["## How accepted transcripts were chosen",
               _table(["Source", "Clips"], [list(x) for x in sources_used.most_common()])]
@@ -115,7 +123,7 @@ def render_report(
     parts += ["## Audit of auto-accepted clips",
               f"The judge checked {len(audited)} clips and disputed {wrong} "
               f"({wrong / len(audited):.0%}). This is the estimated error rate of clips accepted by agreement. "
-              "With a sample this small it is only a rough guide." if audited else "No clips were audited."]
+              f"The judge was {cfg.models.gemini}: a lenient judge understates the rate, and the sample is small." if audited else "No clips were audited."]
     calibration = cfg.paths.interim / "calibration.json"
     if calibration.exists():
         c = json.loads(calibration.read_text())
@@ -148,7 +156,8 @@ def export(
     train = [
         {"audio": r.audio_path, "transcript": r.transcript, "language": r.language, "duration": r.duration,
          "sample_rate": r.sample_rate, "speaker_id": r.speaker_id, "is_code_mixed": r.is_code_mixed,
-         "quality_score": r.quality_score, "clip_id": r.clip_id}
+         "quality_score": r.quality_score, "judge_review_required": r.judge_review_required,
+         "judge_result": r.judge_result.model_dump() if r.judge_result else None, "clip_id": r.clip_id}
         for r in rows if r.status == "accepted"
     ]
     write_text_atomic(out / "train.jsonl", "".join(json.dumps(t, ensure_ascii=False) + "\n" for t in train))
@@ -158,7 +167,8 @@ def export(
         for r in rows:
             if r.needs_review:
                 w.writerow(r.model_dump() | {
-                    "reasons": "; ".join(r.reject_reasons), "quality_flags": "; ".join(r.quality_flags)})
+                    "reasons": "; ".join(r.reject_reasons), "quality_flags": "; ".join(r.quality_flags),
+                    "judge_result": json.dumps(r.judge_result.model_dump(), ensure_ascii=False) if r.judge_result else ""})
     write_text_atomic(out / "report.md", render_report(rows, sources, decisions, cfg, {c.file_id for c in clips + dropped}))
     write_text_atomic(out / "run_config.json", json.dumps({
         "pipeline_version": cfg.pipeline_version, "processed_at": now, "python": platform.python_version(),

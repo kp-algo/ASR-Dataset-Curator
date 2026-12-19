@@ -1,7 +1,6 @@
 import json
 
 import httpx
-import numpy as np
 import pytest
 import soundfile as sf
 
@@ -154,3 +153,16 @@ def test_sarvam_no_words_and_no_diarization_uses_whole_file():
     r = parse_result("f", raw, 4.0, diarized=True, gap_s=0.5)
     assert len(r.turns) == 1 and r.turns[0].end == 4.0
     assert parse_result("f", {"transcript": ""}, 4.0, diarized=True, gap_s=0.5).turns == []
+
+
+def test_judge_names_its_model_and_reuses_an_earlier_one(tmp_path, cfg, wav):
+    def using(model, earlier=()):
+        return cfg.model_copy(update={
+            "models": cfg.models.model_copy(update={"gemini": model}),
+            "decide": cfg.decide.model_copy(update={"judge_reuse_models": list(earlier)})})
+    args = (wav, {"A": "a", "B": "b"}, [])
+    assert client(JudgeClient, tmp_path, using("old"), [reply(VERDICT)]).judge(*args).model == "old"
+    assert client(JudgeClient, tmp_path, using("new", ["old"]), []).judge(*args).model == "old"
+    assert client(JudgeClient, tmp_path, using("new"), [reply(VERDICT)]).judge(*args).model == "new"
+    # Both have now answered: the earlier model's verdict still wins.
+    assert client(JudgeClient, tmp_path, using("new", ["old"]), []).judge(*args).model == "old"

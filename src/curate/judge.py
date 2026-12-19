@@ -78,5 +78,10 @@ class JudgeClient:
             return r.json()
 
         params = {"prompt": prompt, "schema": SCHEMA, "seed": seed}
-        raw = self.api.call(sha256_bytes(data), model, params, fn, validate=lambda r: parse(r, labels))
-        return parse(raw, labels)
+        sha = sha256_bytes(data)
+        for name in [*self.cfg.decide.judge_reuse_models, model]:
+            if hit := self.api.get(sha, name, params):
+                self.api.stats["cache_hits"] += 1
+                return parse(hit, labels).model_copy(update={"model": name})
+        raw = self.api.call(sha, model, params, fn, validate=lambda r: parse(r, labels))
+        return parse(raw, labels).model_copy(update={"model": model})

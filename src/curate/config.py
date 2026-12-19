@@ -83,6 +83,10 @@ class DecideCfg(Strict):
     corrected_cer: float
     audit_fraction: float
     max_soft_flags_for_vote: int
+    judge_reuse_models: list[str]
+    overlap_blind_judges: list[str]
+    human_check_flags: list[str]
+    human_check_flags_if_agree: list[str]
 
 
 class Config(Strict):

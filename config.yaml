@@ -13,14 +13,14 @@ models:
   sarvam: "saaras:v4"
   gnani: "prisma-v3.0"
   whisper: "whisper-large-v3"
-  gemini: "gemini-helium"
+  gemini: "gemini-3.5-flash-lite"
 
 # Request and audio limits. Set these to match your own accounts.
 limits:
   sarvam: {rpm: 30}
   gnani: {rps: 1}
   groq: {rpm: 10, rpd: 100, audio_s_per_hour: 1800, audio_s_per_day: 7200, min_billed_s: 10}
-  gemini: {rpm: 5, rpd: 100}
+  gemini: {rpm: 15}
 
 sarvam:
   max_minutes: 150            # most audio to send; null = no cap
@@ -67,3 +67,7 @@ decide:
   corrected_cer: 0.15
   audit_fraction: 0.05
   max_soft_flags_for_vote: 1
+  judge_reuse_models: [gemini-helium]  # keep verdicts these models already gave instead of asking again
+  overlap_blind_judges: [gemini-3.5-flash-lite]  # never report a second speaker, so overlapped clips stay flagged
+  human_check_flags: [low_snr]  # serious flags that set needs_review instead of rejecting, if no other is present
+  human_check_flags_if_agree: [heavy_overlap]  # the same, but only when both transcripts agree

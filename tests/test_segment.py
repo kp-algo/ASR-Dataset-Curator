@@ -30,10 +30,19 @@ def seg(cfg):
     return run
 
 
-def test_small_overlap_trimmed(seg):
-    kept, _ = seg([turn(0, 5), turn(4.8, 9, "1")])
+def test_small_overlap_cuts_audio_and_words_together(seg):
+    a = [Word(text="one", start=0, end=2), Word(text="yes", start=2.75, end=3)]
+    b = [Word(text="no", start=2.75, end=2.95), Word(text="three", start=3, end=5)]
+    kept, _ = seg([turn(0, 3, "0", "one yes", a), turn(2.75, 5, "1", "no three", b)])
+    assert [c.text_a for c in kept] == ["one", "three"]
     assert not any(c.overlap_flag for c in kept)
-    assert kept[0].core_end == pytest.approx(4.8) and kept[1].core_start == pytest.approx(5)
+    assert kept[0].end == pytest.approx(2) and kept[1].start == pytest.approx(3)  # padding stays out
+
+
+def test_small_overlap_without_word_times_is_flagged(seg):
+    kept, _ = seg([turn(0, 5), turn(4.8, 9, "1")])
+    assert all(c.overlap_flag for c in kept)
+    assert kept[0].core_end == 5 and kept[1].core_start == pytest.approx(4.8)
 
 
 def test_large_overlap_flagged(seg):

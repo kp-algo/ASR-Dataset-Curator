@@ -7,7 +7,7 @@ from statistics import median
 from .audio import AudioStats
 from .config import Config, SignalsCfg
 from .schema import Clip, Signals, Transcript
-from .text import cer, dominant_script, expected_scripts, jaccard, lang_base, normalize, same_language
+from .text import cer, dominant_script, expected_scripts, lang_base, normalize, same_language
 
 ALL = "*"
 
@@ -92,7 +92,7 @@ def compute_signals(
         "b_truncated": bool(b and b.truncated),
     }
     out = Signals(
-        clip_id=clip.clip_id, cer_agreement=agreement, jaccard=jaccard(a_text, b_text) if b else None,
+        clip_id=clip.clip_id, cer_agreement=agreement,
         lid_agree=lid, script_ok=a_fits, whisper_conf=None, repetition=a_loops, chars_per_sec=rate,
         coverage=coverage, text_on_silence=silent_text, snr_db=stats.snr_db, clipping_ratio=stats.clipping_ratio,
         speech_ratio=stats.speech_ratio,

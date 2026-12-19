@@ -118,6 +118,8 @@ class SarvamClient:
                         continue
                     self.api.put(shas[file_id], model, self._params(src), response)
                     raw[file_id] = response
+                # Only now is the job safe to forget: its results are on disk.
+                self._pending_path(batch, self._params(batch[0])).unlink(missing_ok=True)
         return {s.file_id: self._parse(s, raw[s.file_id]) for s in sources if s.file_id in raw}
 
     def _parse(self, src: SourceFile, raw: dict) -> TurnsFile:
@@ -161,7 +163,6 @@ class SarvamClient:
                     path = Path(tmp) / f"{Path(s.wav_path).name}.json"
                     if path.exists():
                         out[s.file_id] = json.loads(path.read_text(encoding="utf-8"))
-        pending.unlink()
         return out
 
     def transcribe_clip(self, wav: Path) -> Transcript:

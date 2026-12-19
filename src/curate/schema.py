@@ -93,7 +93,6 @@ class ClipTranscriptB(Model):
 class Signals(Model):
     clip_id: str
     cer_agreement: float | None
-    jaccard: float | None
     lid_agree: bool | None
     script_ok: bool
     whisper_conf: float | None
@@ -114,6 +113,7 @@ class JudgeResult(Model):
     language: str
     confidence: float = Field(ge=0, le=1)
     issues: list[str]
+    model: str = ""
 
 
 class Decision(Model):
@@ -128,6 +128,8 @@ class Decision(Model):
     transcript_judge: str | None = None
     whisper: Transcript | None = None
     signals: Signals
+    judge_review_required: bool = False
+    judge_result: JudgeResult | None = None  # None while required means the judge has not seen it yet
     audited: bool = False
     audit_agrees: bool | None = None
 
@@ -170,6 +172,8 @@ class ManifestRow(Model):
     reject_reasons: list[str]
     judge_verdict: str | None
     judge_confidence: float | None
+    judge_review_required: bool
+    judge_result: JudgeResult | None
     needs_review: bool
     pipeline_version: str
     models: dict[str, str]

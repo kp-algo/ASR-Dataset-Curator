@@ -39,8 +39,8 @@ def test_agreement_accepted_without_calls(cfg):
 
 
 def test_hard_flags_reject_without_calls(cfg):
-    d = run(cfg, signals(hard=["low_snr", "heavy_overlap"]))
-    assert d.status == "rejected" and d.reject_reasons == ["low_snr", "heavy_overlap"]
+    d = run(cfg, signals(hard=["low_snr", "text_on_silence"]))
+    assert d.status == "rejected" and d.reject_reasons == ["low_snr", "text_on_silence"]
 
 
 def test_soft_flag_needs_c_to_agree(cfg):
@@ -77,10 +77,10 @@ def test_two_soft_flags_go_straight_to_judge(cfg):
     assert run(cfg, signals(soft=["noisy", "overlap"]), j=verdict("A")).transcript_source == "judge"
 
 
-def test_low_agreement_and_low_confidence_rejected(cfg):
+def test_low_agreement_and_low_confidence_flagged_for_human_check(cfg):
     c = tr("कुछ भी", source="whisper", avg_logprob=-1.5)
     d = run(cfg, signals(0.8), b=tr(OTHER), c=c)
-    assert d.reject_reasons == ["low_agreement_low_confidence"]
+    assert d.status == "needs_review" and d.reject_reasons == ["low_agreement_low_confidence"]
 
 
 def test_whisper_hears_no_speech(cfg):
@@ -132,3 +132,45 @@ def test_audit_sample_is_stable(cfg):
     assert len(audit_sample(ids, cfg)) == 5
     assert audit_sample(ids, cfg) == audit_sample(ids[::-1], cfg)
     assert len(audit_sample(["only"], cfg)) == 1 and audit_sample([], cfg) == []
+
+
+def test_noisy_clip_is_flagged_for_human_check(cfg):
+    d = run(cfg, signals(hard=["low_snr"]))
+    assert d.status == "needs_review" and d.reject_reasons == ["low_snr"]
+    assert d.transcript == ""
+
+
+def test_noise_with_another_serious_fault_is_still_rejected(cfg):
+    assert run(cfg, signals(hard=["low_snr", "text_on_silence"])).status == "rejected"
+
+
+def test_heavy_overlap_is_flagged_when_transcripts_agree(cfg):
+    d = run(cfg, signals(0.05, hard=["heavy_overlap"]))
+    assert d.status == "needs_review" and d.reject_reasons == ["heavy_overlap"]
+
+
+@pytest.mark.parametrize("s", [
+    signals(0.5, hard=["heavy_overlap"]), signals(None, hard=["heavy_overlap"]),
+    signals(0.05, hard=["heavy_overlap", "text_on_silence"]),
+])
+def test_heavy_overlap_is_rejected_otherwise(cfg, s):
+    assert run(cfg, s).status == "rejected"
+
+
+def test_judge_result_and_requirement_are_recorded(cfg):
+    s, v = signals(soft=["noisy", "overlap"]), verdict("A", conf=0.5)
+    judged = run(cfg, s, j=v)
+    assert judged.judge_review_required and judged.judge_result == v
+    waiting = run(cfg, s, j=fails(QuotaExhausted("daily")))
+    assert waiting.judge_review_required and waiting.judge_result is None
+    assert not run(cfg, signals()).judge_review_required
+
+
+def test_overlap_stays_flagged_when_the_judge_cannot_hear_it(cfg):
+    cfg = cfg.model_copy(update={"decide": cfg.decide.model_copy(update={"overlap_blind_judges": ["lenient"]})})
+    lenient, strict = (verdict("A").model_copy(update={"model": m}) for m in ("lenient", "strict"))
+    overlapped, clean = signals(soft=["noisy", "overlap"]), signals(soft=["noisy", "lid_disagree"])
+    d = run(cfg, overlapped, j=lenient)
+    assert (d.status, d.reject_reasons, d.judge_result) == ("needs_review", ["overlap_not_checked"], lenient)
+    assert run(cfg, overlapped, j=strict).status == "accepted"
+    assert run(cfg, clean, j=lenient).status == "accepted"
